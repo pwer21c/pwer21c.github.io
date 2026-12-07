@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <script type="text/javascript" src="https://www.gstatic.com/charts/loader.js"></script>
+    <script type="text/javascript">
+      google.charts.load('current', {'packages':['bar', 'corechart']});
+      google.charts.setOnLoadCallback(initChart);
+
+      let chartData = [];
+      let productMapping = {};  // NEW CODE와 품목명 매핑을 저장할 객체
+
+      // 데이터 로드 후 NEW CODE 상위 10개를 드롭다운에 추가
+      function loadProductList(data) {
+        const productCount = {};
+
+        // 각 NEW CODE의 주문수량을 집계
+        data.forEach(item => {
+          const productCode = item['NEW CODE'];
+          const productName = item['품목명'];
+          if (!productCount[productCode]) {
+            productCount[productCode] = { count: 0, name: productName };
+          }
+          productCount[productCode].count += item['주문수량'];
+        });
+
+        // NEW CODE를 주문수량 합계 기준으로 정렬하고 상위 10개 추출
+        const sortedProducts = Object.keys(productCount)
+          .sort((a, b) => productCount[b].count - productCount[a].count)
+          .slice(0, 10);
+
+        // 드롭다운 메뉴에 NEW CODE와 품목명 추가
+        const productSelect = document.getElementById('productSelect');
+        sortedProducts.forEach(productCode => {
+          const option = document.createElement('option');
+          option.value = productCode;
+          option.textContent = `${productCode}: ${productCount[productCode].name}`;  // NEW CODE와 품목명 표시
+          productSelect.appendChild(option);
+        });
+
+        // 기본적으로 첫 번째 NEW CODE를 선택하여 차트를 그리도록 설정
+        drawTopProductsChart(data, sortedProducts[0]);
+      }
+
+      // 차트 초기화 함수
+      function initChart() {
+        fetch('http://localhost:8000/eunsik/output_data2.json')
+          .then(response => response.json())
+          .then(data => {
+            chartData = data;  // 데이터를 전역 변수에 저장
+            loadProductList(data);  // 드롭다운과 기본 차트를 초기화
+          })
+          .catch(error => {
+            console.error('Error loading the JSON file:', error);
+          });
+      }
+
+      // 차트 그리기 함수 (상위 제품)
+      function drawTopProductsChart(data, selectedProduct) {
+        // 월별 주문수량 배열 초기화 (1~12월)
+        const groupedData = {};
+
+        data.forEach(item => {
+          const product = item['NEW CODE'];  // Using NEW CODE instead of product name
+          const orderQty = item['주문수량'];
+
+          if (!groupedData[product]) {
+            groupedData[product] = 0;
+          }
+
+          groupedData[product] += orderQty;
+        });
+
+        const sortedData = Object.keys(groupedData)
+          .map(product => [product, groupedData[product]])
+          .sort((a, b) => b[1] - a[1]);  // Sort by order quantity, descending
+
+        // Take the top N products based on user's selection
+        const numProducts = parseInt(document.getElementById('numProductsSelect').value);
+        const topProducts = sortedData.slice(0, numProducts);
+
+        // Now that we have the aggregated data, create the chart
+        const chartData = new google.visualization.DataTable();
+        chartData.addColumn('string', 'Product');
+        chartData.addColumn('number', 'Order Quantity');
+
+        // Add the top products to the chart data
+        topProducts.forEach(item => {
+          const productCode = item[0];
+          const productName = data.find(d => d['NEW CODE'] === productCode)['품목명'];
+          chartData.addRow([`${productCode}: ${productName}`, item[1]]);
+        });
+
+        const options = {
+          chart: {
+            title: 'Top Products by Order Quantity',
+            subtitle: `For Month ${parseInt(document.getElementById('monthSelect').value)}`,
+          }
+        };
+
+        const chart = new google.charts.Bar(document.getElementById('columnchart_material'));
+        chart.draw(chartData, google.charts.Bar.convertOptions(options));
+      }
+
+      // 차트 그리기 함수 (월별 트렌드)
+      function drawMonthlyTrendChart(data, selectedProduct) {
+        const productData = data.filter(item => item['NEW CODE'] === selectedProduct);
+
+        // 월별 주문수량 배열 초기화 (1~12월)
+        const monthlyData = Array(12).fill(0); // 1월부터 12월까지 기본값은 0으로 설정
+
+        // 선택한 NEW CODE에 해당하는 월별 주문수량 집계
+        productData.forEach(item => {
+          const month = item['Month'] - 1; // 1월은 0으로, 12월은 11로 처리
+          const orderQty = item['주문수량'];
+          monthlyData[month] += orderQty;
+        });
+
+        // 차트에 표시할 데이터 준비
+        const chartData = new google.visualization.DataTable();
+        chartData.addColumn('string', 'Month');
+        chartData.addColumn('number', 'Order Quantity');
+
+        // 1월부터 12월까지의 데이터 추가
+        for (let i = 0; i < 12; i++) {
+          chartData.addRow([`${i + 1}월`, monthlyData[i]]);
+        }
+
+        const options = {
+          chart: {
+            title: `Monthly Trend for Product (NEW CODE: ${selectedProduct})`,
+            subtitle: 'Order Quantity per Month for the Selected Product',
+          },
+          hAxis: {
+            title: 'Month',
+            slantedText: true,
+            slantedTextAngle: 45
+          },
+          vAxis: {
+            title: 'Order Quantity',
+          }
+        };
+
+        const chart = new google.charts.Bar(document.getElementById('monthly_trend'));
+        chart.draw(chartData, google.charts.Bar.convertOptions(options));
+      }
+
+      // 데이터 변경 시 차트 갱신
+      function handleProductChange() {
+        const selectedProduct = document.getElementById('productSelect').value.split(':')[0];  // NEW CODE만 가져오기
+        drawMonthlyTrendChart(chartData, selectedProduct);  // 월별 트렌드 차트 다시 그리기
+      }
+
+      // 월 선택 후 차트 갱신
+      function handleMonthChange() {
+        const selectedMonth = parseInt(document.getElementById('monthSelect').value);
+        drawTopProductsChart(chartData, selectedMonth); // 월별 차트 갱신
+      }
+    </script>
+  </head>
+  <body>
+    <!-- Dropdown to select the month (1 = January, 12 = December) -->
+    <label for="monthSelect">Select Month:</label>
+    <select id="monthSelect" onchange="handleMonthChange()">
+      <option value="1">January</option>
+      <option value="2">February</option>
+      <option value="3">March</option>
+      <option value="4">April</option>
+      <option value="5">May</option>
+      <option value="6">June</option>
+      <option value="7">July</option>
+      <option value="8">August</option>
+      <option value="9">September</option>
+      <option value="10">October</option>
+      <option value="11">November</option>
+      <option value="12">December</option>
+    </select>
+
+    <!-- Dropdown to select the number of top products to display -->
+    <label for="numProductsSelect">Select Number of Products:</label>
+    <select id="numProductsSelect" onchange="drawTopProductsChart()">
+      <option value="5">5 Products</option>
+      <option value="10">10 Products</option>
+      <option value="15">15 Products</option>
+      <option value="20">20 Products</option>
+      <option value="30">30 Products</option>
+    </select>
+
+    <!-- Container for the top products chart -->
+    <div id="columnchart_material" style="width: 800px; height: 500px;"></div>
+
+    <!-- Dropdown to select the product (NEW CODE) -->
+    <label for="productSelect">Select Product (NEW CODE):</label>
+    <select id="productSelect" onchange="handleProductChange()">
+      <!-- NEW CODE와 품목명은 JavaScript 코드에서 동적으로 추가됩니다 -->
+    </select>
+
+    <!-- Container for the monthly trend chart -->
+    <div id="monthly_trend" style="width: 800px; height: 500px;"></div>
+  </body>
+</html>

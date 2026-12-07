@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <script type="text/javascript" src="https://www.gstatic.com/charts/loader.js"></script>
+    <script type="text/javascript">
+      google.charts.load('current', {'packages':['bar']});
+      google.charts.setOnLoadCallback(drawChart);
+
+      function drawChart() {
+        // Fetch the JSON data from the local server
+        fetch('http://localhost:8000/eunsik/test.json')
+          .then(response => response.json())
+          .then(data => {
+            // Now that we have the data, create the chart
+            const chartData = new google.visualization.DataTable();
+            chartData.addColumn('string', '품목명');
+            chartData.addColumn('number', '주문수량');
+
+            // Loop through the JSON data and add it to the chart data table
+            data.forEach(item => {
+              chartData.addRow([item['품목명'], item['주문수량']]);
+            });
+
+            // Define chart options
+            const options = {
+              chart: {
+                title: 'Order Quantity by Product',
+                subtitle: 'Sales, Expenses, and Profit: 2014-2017',
+              }
+            };
+
+            // Create and draw the chart
+            const chart = new google.charts.Bar(document.getElementById('columnchart_material'));
+            chart.draw(chartData, google.charts.Bar.convertOptions(options));
+          })
+          .catch(error => {
+            console.error('Error loading the JSON file:', error);
+          });
+      }
+    </script>
+  </head>
+  <body>
+    <div id="columnchart_material" style="width: 800px; height: 500px;"></div>
+  </body>
+</html>
+

@@ -4,7 +4,7 @@ module.exports = function(grunt) {
     concat: {
       dist: {
         src: [
-          'bower_components/jquery/jquery.min.js',
+          'bower_components/jquery/dist/jquery.min.js',
           'bower_components/bootstrap/js/transition.js',
           'bower_components/bootstrap/js/collapse.js',
           '_assets/up.js'
@@ -14,6 +14,9 @@ module.exports = function(grunt) {
     },
     uglify: {
       build: {
+        options: {
+          output: { comments: /^!/ }
+        },
         src: 'js/up.js',
         dest: 'js/up.min.js'
       }

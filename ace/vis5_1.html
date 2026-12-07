@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <script type="text/javascript" src="https://www.gstatic.com/charts/loader.js"></script>
+    <script type="text/javascript">
+      google.charts.load('current', {'packages':['corechart', 'bar']});
+      google.charts.setOnLoadCallback(initChart);
+
+      let chartData = [];
+      let productMapping = {}; // NEW CODE와 품목명 매핑을 저장할 객체
+
+      // 데이터 로드 후 NEW CODE 상위 10개를 드롭다운에 추가
+      function loadProductList(data) {
+        const productCount = {};
+
+        // 각 NEW CODE의 주문수량을 집계
+        data.forEach(item => {
+          const productCode = item['NEW CODE'];
+          const productName = item['품목명'];
+          if (!productCount[productCode]) {
+            productCount[productCode] = { count: 0, name: productName };
+          }
+          productCount[productCode].count += item['주문수량'];
+        });
+
+        // NEW CODE를 주문수량 합계 기준으로 정렬하고 상위 10개 추출
+        const sortedProducts = Object.keys(productCount)
+          .sort((a, b) => productCount[b].count - productCount[a].count)
+          .slice(0, 30);
+
+        // 드롭다운 메뉴에 NEW CODE와 품목명 추가
+        const productSelect = document.getElementById('productSelect');
+        sortedProducts.forEach(productCode => {
+          const option = document.createElement('option');
+          option.value = productCode;
+          option.textContent = `${productCode}: ${productCount[productCode].name}`;  // NEW CODE와 품목명 표시
+          productSelect.appendChild(option);
+
+          // 품목명 매핑 저장
+          productMapping[productCode] = productCount[productCode].name;
+        });
+
+        // 기본적으로 첫 번째 NEW CODE를 선택하여 차트를 그리도록 설정
+        drawChart(data, sortedProducts[0]);
+      }
+
+      // 차트 초기화 함수
+      function initChart() {
+        fetch('http://localhost:8000/eunsik/output_data3.json')
+          .then(response => response.json())
+          .then(data => {
+            chartData = data;  // 데이터를 전역 변수에 저장
+            loadProductList(data);  // 드롭다운과 기본 차트를 초기화
+          })
+          .catch(error => {
+            console.error('Error loading the JSON file:', error);
+          });
+      }
+
+      // 차트 그리기 함수
+      function drawChart(data, selectedProduct) {
+        // NEW CODE에 해당하는 데이터만 필터링
+        const productData = data.filter(item => item['NEW CODE'] === selectedProduct);
+
+        // 월별 주문수량 배열 초기화 (1~12월)
+        const monthlyData = Array(12).fill(0); // 1월부터 12월까지 기본값은 0으로 설정
+        let totalYearlySales = 0;  // 연간 총 판매량을 저장할 변수
+
+        // 선택한 NEW CODE에 해당하는 월별 주문수량 집계
+        productData.forEach(item => {
+          const month = item['Month'] - 1; // 1월은 0으로, 12월은 11로 처리
+          const orderQty = item['주문수량'];
+          monthlyData[month] += orderQty;
+          totalYearlySales += orderQty;  // 연간 총 판매량에 누적
+        });
+
+        // 차트에 표시할 데이터 준비
+        const chartData = new google.visualization.DataTable();
+        chartData.addColumn('string', '월');
+        chartData.addColumn('number', '주문수량');
+
+        // 1월부터 12월까지의 데이터 추가
+        for (let i = 0; i < 12; i++) {
+          chartData.addRow([`${i + 1}월`, monthlyData[i]]);
+        }
+
+        // 차트 옵션 정의
+        const options = {
+          chart: {
+            title: `Monthly Trend for Product (NEW CODE: ${selectedProduct})`,
+            subtitle: 'Order Quantity per Month for the Selected Product',
+          },
+          hAxis: {
+            title: 'Month',
+            slantedText: true,  // x축 레이블을 회전하여 읽기 쉽게 설정
+            slantedTextAngle: 45
+          },
+          vAxis: {
+            title: 'Order Quantity',
+          }
+        };
+
+        // 차트 생성 및 그리기
+        const chart = new google.charts.Bar(document.getElementById('monthly_trend'));
+        chart.draw(chartData, google.charts.Bar.convertOptions(options));
+
+        // 연간 총 판매량 표시 (NEW CODE와 품목명 함께 표시)
+        const productName = productMapping[selectedProduct];  // 선택된 제품의 품목명
+        const yearlySalesContainer = document.getElementById('yearlySales');
+        yearlySalesContainer.innerHTML = `Total Annual Sales for Product (NEW CODE: ${selectedProduct} - ${productName}): ${totalYearlySales} units`;
+      }
+
+      // 데이터 변경 시 차트 갱신
+      function handleProductChange() {
+        const selectedProduct = document.getElementById('productSelect').value.split(':')[0];  // NEW CODE만 가져오기
+        drawChart(chartData, selectedProduct);  // 차트 다시 그리기
+      }
+    </script>
+  </head>
+  <body>
+    <!-- Dropdown to select the product (NEW CODE) -->
+    <label for="productSelect">Select Product (NEW CODE):</label>
+    <select id="productSelect" onchange="handleProductChange()">
+      <!-- NEW CODE와 품목명은 JavaScript 코드에서 동적으로 추가됩니다 -->
+    </select>
+
+    <!-- Container for the chart showing monthly trend for the selected product -->
+    <div id="monthly_trend" style="width: 800px; height: 500px;"></div>
+
+    <!-- Container to display the total annual sales for the selected product -->
+    <div id="yearlySales" style="margin-top: 20px; font-size: 18px;"></div>
+  </body>
+</html>
